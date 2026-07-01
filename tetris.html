@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>TETRIS — Mercedes AMG Petronas</title>
+<meta charset="UTF-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0A1520;
+  color: #FFF;
+  font-family: 'Courier New', monospace;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    45deg, transparent, transparent 3px,
+    rgba(0,210,190,0.04) 3px, rgba(0,210,190,0.04) 6px
+  );
+  pointer-events: none;
+}
+
+.game-container {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.panel {
+  background: #0E1C2A;
+  border: 1px solid rgba(0,210,190,0.5);
+  border-radius: 3px;
+  padding: 10px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 12px rgba(0,210,190,0.08), inset 0 0 20px rgba(0,0,0,0.3);
+}
+.panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #00D2BE, transparent);
+}
+
+.panel-label {
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: #00D2BE;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  font-weight: bold;
+  text-shadow: 0 0 8px #00D2BE80;
+}
+
+.left-panel, .right-panel {
+  width: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.game-area { position: relative; }
+
+#gameCanvas {
+  display: block;
+  border: 2px solid rgba(0,210,190,0.6);
+  box-shadow: 0 0 40px rgba(0,210,190,0.2), inset 0 0 0 1px rgba(0,210,190,0.1);
+}
+
+.score-value {
+  font-size: 22px;
+  font-weight: bold;
+  color: #00D2BE;
+  letter-spacing: 1px;
+  text-align: center;
+  text-shadow: 0 0 12px #00D2BE;
+}
+.sub-value {
+  font-size: 20px;
+  color: #FFF;
+  text-align: center;
+  text-shadow: 0 0 8px rgba(255,255,255,0.4);
+}
+
+/* AI panel */
+.ai-panel {
+  background: #1A0A0A;
+  border: 1px solid rgba(255,30,0,0.6);
+  border-radius: 3px;
+  padding: 10px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 12px rgba(255,30,0,0.1), inset 0 0 20px rgba(0,0,0,0.3);
+}
+.ai-panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #FF1E00, transparent);
+}
+.ai-label {
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: #FF4444;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+  font-weight: bold;
+  text-shadow: 0 0 8px #FF1E0080;
+}
+.ai-name {
+  font-size: 11px;
+  color: #AAA;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+.threat-bg {
+  width: 100%;
+  height: 7px;
+  background: #2A1010;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(255,30,0,0.3);
+}
+.threat-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #00D2BE, #FF8C00, #FF1E00);
+  border-radius: 3px;
+  transition: width 0.4s ease;
+  box-shadow: 0 0 6px currentColor;
+}
+.ai-status {
+  margin-top: 6px;
+  font-size: 9px;
+  color: #777;
+  letter-spacing: 1px;
+}
+
+/* Speed pips */
+.speed-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+}
+.pip {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #0A1520;
+  border: 1px solid #1E3A4A;
+  transition: all 0.2s;
+}
+.pip.on { background: #00D2BE; box-shadow: 0 0 7px #00D2BE, 0 0 14px #00D2BE60; border-color: #00D2BE; }
+
+/* Garbage warning bar */
+.garbage-bar {
+  position: absolute;
+  left: -10px;
+  bottom: 0;
+  width: 7px;
+  background: linear-gradient(to top, #FF1E00, #FF6600);
+  border-radius: 4px 4px 0 0;
+  transition: height 0.3s ease;
+  box-shadow: 0 0 12px #FF1E00, 0 0 24px #FF1E0060;
+}
+
+/* Overlays */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(5,14,22,0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  z-index: 20;
+  backdrop-filter: blur(2px);
+}
+.overlay-team { font-size: 9px; letter-spacing: 4px; color: #4A8A80; text-transform: uppercase; }
+.overlay-title { font-size: 28px; letter-spacing: 8px; color: #00D2BE; font-weight: bold; text-shadow: 0 0 20px #00D2BE, 0 0 40px #00D2BE60; }
+.overlay-sub { font-size: 11px; letter-spacing: 3px; color: #88A; }
+.btn {
+  background: transparent;
+  border: 2px solid #00D2BE;
+  color: #00D2BE;
+  padding: 10px 32px;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  letter-spacing: 4px;
+  cursor: pointer;
+  text-transform: uppercase;
+  transition: all 0.15s;
+  margin-top: 6px;
+  text-shadow: 0 0 8px #00D2BE60;
+  box-shadow: 0 0 12px rgba(0,210,190,0.2);
+}
+.btn:hover { background: #00D2BE; color: #050E16; box-shadow: 0 0 20px rgba(0,210,190,0.5); text-shadow: none; }
+.controls-hint {
+  font-size: 8px;
+  color: #4A6A7A;
+  letter-spacing: 1px;
+  line-height: 2;
+  text-align: center;
+}
+
+/* Combo popup */
+.combo-pop {
+  position: absolute;
+  right: 8px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #00FFE0;
+  letter-spacing: 2px;
+  pointer-events: none;
+  opacity: 0;
+  text-shadow: 0 0 16px #00D2BE, 0 0 32px #00D2BE80;
+  z-index: 5;
+  transition: opacity 0.4s;
+}
+
+@keyframes dangerBlink {
+  0%,100% { border-color: rgba(255,30,0,0.3); }
+  50% { border-color: #FF1E00; box-shadow: 0 0 18px rgba(255,30,0,0.5); }
+}
+.danger { animation: dangerBlink 0.6s infinite; }
+
+/* Header */
+.header {
+  text-align: center;
+  padding-bottom: 4px;
+}
+.header-team { font-size: 8px; letter-spacing: 4px; color: #4A8A80; }
+.header-name { font-size: 13px; letter-spacing: 5px; color: #00D2BE; font-weight: bold; text-shadow: 0 0 10px #00D2BE80; }
+
+canvas.mini { display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+
+<div class="game-container">
+
+  <!-- LEFT PANEL -->
+  <div class="left-panel">
+    <div class="header">
+      <div class="header-team">Mercedes AMG</div>
+      <div class="header-name">Petronas</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">Hold</div>
+      <canvas class="mini" id="holdCanvas" width="84" height="72"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">Score</div>
+      <div class="score-value" id="scoreVal">0</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">Level</div>
+      <div class="sub-value" id="levelVal">1</div>
+      <div class="speed-row" id="speedPips"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">Lines</div>
+      <div class="sub-value" id="linesVal">0</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">Combo</div>
+      <div class="sub-value" id="comboVal">—</div>
+    </div>
+  </div>
+
+  <!-- GAME CANVAS -->
+  <div class="game-area">
+    <canvas id="gameCanvas" width="300" height="600"></canvas>
+    <div class="garbage-bar" id="garbageBar" style="height:0"></div>
+    <div class="combo-pop" id="comboPop"></div>
+
+    <!-- Start screen -->
+    <div class="overlay" id="startScreen">
+      <div class="overlay-team">Mercedes AMG F1 Team</div>
+      <div class="overlay-title">TETRIS</div>
+      <div class="overlay-sub">Vs. Hamilton AI · Single Player</div>
+      <button class="btn" onclick="startGame()">RACE START</button>
+      <div class="controls-hint" style="margin-top:10px">
+        ← → Move &nbsp;·&nbsp; ↑/X Rotate CW &nbsp;·&nbsp; Z Rotate CCW<br>
+        ↓ Soft Drop &nbsp;·&nbsp; SPACE Hard Drop<br>
+        C / Shift Hold &nbsp;·&nbsp; P Pause
+      </div>
+    </div>
+
+    <!-- Game over -->
+    <div class="overlay" id="overScreen" style="display:none">
+      <div class="overlay-team">Race Result</div>
+      <div class="overlay-title" id="overTitle">DNF</div>
+      <div class="overlay-sub" id="overSub">Race Over</div>
+      <div class="score-value" id="overScore" style="font-size:24px;margin:4px 0">0</div>
+      <button class="btn" onclick="startGame()">RESTART</button>
+    </div>
+
+    <!-- Pause -->
+    <div class="overlay" id="pauseScreen" style="display:none">
+      <div class="overlay-title" style="font-size:20px">PAUSED</div>
+      <button class="btn" onclick="resumeGame()">RESUME</button>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="right-panel">
+    <div class="panel">
+      <div class="panel-label">Next</div>
+      <canvas class="mini" id="nextCanvas" width="84" height="216"></canvas>
+    </div>
+
+    <div class="ai-panel" id="aiPanel">
+      <div class="ai-label">AI Threat</div>
+      <div class="ai-name" id="aiName">HAM · #44</div>
+      <div class="threat-bg"><div class="threat-fill" id="threatFill"></div></div>
+      <div class="ai-status" id="aiStatus">WARMING UP</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-label">B2B</div>
+      <div class="sub-value" id="b2bVal">—</div>
+    </div>
+
+    <div class="panel controls-hint">
+      ← → MOVE<br>↑ / X ROTATE CW<br>Z ROTATE CCW<br>↓ SOFT DROP<br>SPC HARD DROP<br>C HOLD · P PAUSE
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// CONSTANTS
+// ─────────────────────────────────────────────
+const COLS = 10, ROWS = 20, SZ = 30;
+
+const COLORS = {
+  I: '#00FFEE', O: '#E8E8E8', T: '#CC44FF',
+  S: '#00FF88', Z: '#FF3322', J: '#44AAFF', L: '#FF9900',
+  GHOST: null, GARBAGE: '#1E3040',
+};
+
+const SHAPES = {
+  I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  O: [[1,1],[1,1]],
+  T: [[0,1,0],[1,1,1],[0,0,0]],
+  S: [[0,1,1],[1,1,0],[0,0,0]],
+  Z: [[1,1,0],[0,1,1],[0,0,0]],
+  J: [[1,0,0],[1,1,1],[0,0,0]],
+  L: [[0,0,1],[1,1,1],[0,0,0]],
+};
+
+// SRS wall kicks
+const KICKS_NORMAL = {
+  '0>1':[[ 0,0],[-1,0],[-1, 1],[0,-2],[-1,-2]],
+  '1>0':[[0,0],[1,0],[1,-1],[0,2],[1,2]],
+  '1>2':[[0,0],[1,0],[1,-1],[0,2],[1,2]],
+  '2>1':[[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
+  '2>3':[[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+  '3>2':[[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+  '3>0':[[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+  '0>3':[[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+};
+const KICKS_I = {
+  '0>1':[[0,0],[-2,0],[1,0],[-2,-1],[1,2]],
+  '1>0':[[0,0],[2,0],[-1,0],[2,1],[-1,-2]],
+  '1>2':[[0,0],[-1,0],[2,0],[-1,2],[2,-1]],
+  '2>1':[[0,0],[1,0],[-2,0],[1,-2],[-2,1]],
+  '2>3':[[0,0],[2,0],[-1,0],[2,1],[-1,-2]],
+  '3>2':[[0,0],[-2,0],[1,0],[-2,-1],[1,2]],
+  '3>0':[[0,0],[1,0],[-2,0],[1,-2],[-2,1]],
+  '0>3':[[0,0],[-1,0],[2,0],[-1,2],[2,-1]],
+};
+
+const LINE_PTS = [0,100,300,500,800];
+const AI_MSGS = ['OPTIMAL LINE','ATTACK READY','GAP DETECTED','PUSH LAP','DRS ACTIVE','RACE PACE','INCOMING'];
+
+// ─────────────────────────────────────────────
+// CANVAS REFS
+// ─────────────────────────────────────────────
+const gc = document.getElementById('gameCanvas').getContext('2d');
+const hc = document.getElementById('holdCanvas').getContext('2d');
+const nc = document.getElementById('nextCanvas').getContext('2d');
+
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+let board, cur, hold, holdUsed, bag, nextQ;
+let score, level, lines, combo, b2b;
+let aiThreat, aiTimer, pendingGarbage;
+let running, paused, over;
+let dropAcc, lastTS, raf;
+let lockTid, lastRotation, tspin;
+
+// ─────────────────────────────────────────────
+// 7-BAG
+// ─────────────────────────────────────────────
+function newBag() {
+  const k = Object.keys(SHAPES);
+  for (let i = k.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [k[i],k[j]] = [k[j],k[i]];
+  }
+  return k;
+}
+
+function pullPiece() {
+  if (!bag.length) bag = newBag();
+  const t = bag.pop();
+  return { type:t, shape:SHAPES[t].map(r=>[...r]), color:COLORS[t], rot:0,
+           x: t==='O'?4:3, y:0 };
+}
+
+// ─────────────────────────────────────────────
+// COLLISION
+// ─────────────────────────────────────────────
+function valid(p, dx, dy, shape) {
+  const s = shape || p.shape;
+  for (let r=0;r<s.length;r++) for (let c=0;c<s[r].length;c++) {
+    if (!s[r][c]) continue;
+    const nx=p.x+c+dx, ny=p.y+r+dy;
+    if (nx<0||nx>=COLS||ny>=ROWS) return false;
+    if (ny<0) continue;
+    if (board[ny][nx]) return false;
+  }
+  return true;
+}
+
+function rotateCW(s) { return s[0].map((_,i)=>s.map(r=>r[i]).reverse()); }
+function rotateCCW(s) { return s[0].map((_,i)=>s.map(r=>r[i])).map(r=>r.reverse()); }
+
+function tryRotate(dir) {
+  const ns = dir>0 ? rotateCW(cur.shape) : rotateCCW(cur.shape);
+  const nr = (cur.rot+dir+4)%4;
+  const key = `${cur.rot}>${nr}`;
+  const kicks = (cur.type==='I' ? KICKS_I : KICKS_NORMAL)[key] || [[0,0]];
+  for (const [kx,ky] of kicks) {
+    if (valid(cur, kx, -ky, ns)) {
+      cur.shape=ns; cur.x+=kx; cur.y-=ky; cur.rot=nr;
+      lastRotation=true;
+      tspin = cur.type==='T' && isTspin();
+      resetLock();
+      return;
+    }
+  }
+}
+
+function isTspin() {
+  const cx=cur.x+1, cy=cur.y+1;
+  let blk=0;
+  for (const [bx,by] of [[cx-1,cy-1],[cx+1,cy-1],[cx-1,cy+1],[cx+1,cy+1]]) {
+    if (bx<0||bx>=COLS||by<0||by>=ROWS||board[by]?.[bx]) blk++;
+  }
+  return blk>=3;
+}
+
+function ghostY() {
+  let dy=0;
+  while (valid(cur,0,dy+1)) dy++;
+  return cur.y+dy;
+}
+
+// ─────────────────────────────────────────────
+// LOCKING & CLEARING
+// ─────────────────────────────────────────────
+function resetLock() {
+  clearTimeout(lockTid); lockTid=null;
+}
+
+function lock() {
+  for (let r=0;r<cur.shape.length;r++) for (let c=0;c<cur.shape[r].length;c++) {
+    if (!cur.shape[r][c]) continue;
+    const ny=cur.y+r;
+    if (ny>=0) board[ny][cur.x+c]=cur.color;
+  }
+  const cleared=clearLines();
+  calcScore(cleared);
+
+  if (pendingGarbage>0 && cleared===0) {
+    addGarbage(pendingGarbage);
+    pendingGarbage=0;
+    setGarbageBar(0);
+  } else if (cleared>0 && pendingGarbage>0) {
+    pendingGarbage=Math.max(0,pendingGarbage-cleared);
+    setGarbageBar(pendingGarbage);
+  }
+
+  lockTid=null;
+  holdUsed=false;
+  cur=spawn();
+}
+
+function clearLines() {
+  let n=0;
+  for (let r=ROWS-1;r>=0;r--) {
+    if (board[r].every(c=>c!==null)) {
+      board.splice(r,1);
+      board.unshift(Array(COLS).fill(null));
+      n++; r++;
+    }
+  }
+  return n;
+}
+
+function calcScore(cleared) {
+  if (!cleared) { combo=-1; return; }
+  combo++;
+  const ts=tspin&&lastRotation;
+  const tet=cleared===4;
+  const btb=(tet||ts)&&b2b>=0;
+  if (tet||ts) b2b++; else b2b=-1;
+
+  let pts=LINE_PTS[cleared]*level;
+  if (ts) pts=cleared===1?800:cleared===2?1200:1600;
+  pts*=level;
+  if (btb) pts=Math.floor(pts*1.5);
+  pts+=combo*50*level;
+  score+=pts; lines+=cleared;
+  level=Math.floor(lines/10)+1;
+
+  aiThreat=Math.min(100, aiThreat+cleared*10+(ts?25:0)+(btb?15:0));
+
+  if (combo>0||ts||btb) showPop(combo,ts,btb,cleared);
+  updateHUD();
+}
+
+function spawn() {
+  const p=nextQ.shift();
+  nextQ.push(pullPiece());
+  p.x=p.type==='O'?4:3; p.y=0; p.rot=0;
+  p.shape=SHAPES[p.type].map(r=>[...r]);
+  tspin=false; lastRotation=false;
+  if (!valid(p,0,0)) { endGame(); return p; }
+  return p;
+}
+
+function addGarbage(n) {
+  const hole=Math.floor(Math.random()*COLS);
+  for (let i=0;i<n;i++) {
+    board.shift();
+    const row=Array(COLS).fill('GARBAGE');
+    row[hole]=null;
+    board.push(row);
+  }
+}
+
+// ─────────────────────────────────────────────
+// MOVES
+// ─────────────────────────────────────────────
+function moveH(dx) {
+  if (!running||paused) return;
+  if (valid(cur,dx,0)) { cur.x+=dx; lastRotation=false; resetLock(); }
+}
+
+function softDrop() {
+  if (!running||paused) return;
+  if (valid(cur,0,1)) { cur.y++; score++; resetLock(); }
+}
+
+function hardDrop() {
+  const dy=ghostY()-cur.y;
+  score+=dy*2; cur.y+=ghostY()-cur.y;
+  resetLock(); lock();
+}
+
+function doHold() {
+  if (holdUsed||!running||paused) return;
+  holdUsed=true;
+  const t=cur.type;
+  if (hold) {
+    const prev=hold;
+    hold={type:t};
+    cur={type:prev.type,shape:SHAPES[prev.type].map(r=>[...r]),
+         color:COLORS[prev.type],rot:0,
+         x:prev.type==='O'?4:3,y:0};
+  } else {
+    hold={type:t};
+    cur=spawn();
+  }
+  tspin=false; resetLock();
+}
+
+// ─────────────────────────────────────────────
+// AI
+// ─────────────────────────────────────────────
+function tickAI(dt) {
+  aiTimer+=dt;
+  const interval=Math.max(7000,22000-level*900);
+  if (aiTimer>=interval) {
+    aiTimer=0;
+    const g=Math.min(4,Math.ceil(1+aiThreat/40));
+    pendingGarbage+=g;
+    setGarbageBar(pendingGarbage);
+    document.getElementById('aiStatus').textContent=`ATTACK +${g} LINES`;
+    aiThreat=Math.max(0,aiThreat-25);
+    setTimeout(()=>{ if(running) document.getElementById('aiStatus').textContent=AI_MSGS[Math.floor(Math.random()*AI_MSGS.length)]; },2200);
+  }
+  document.getElementById('threatFill').style.width=aiThreat+'%';
+  document.getElementById('aiPanel').classList.toggle('danger',aiThreat>70);
+}
+
+function setGarbageBar(n) {
+  document.getElementById('garbageBar').style.height=Math.min(n*20,580)+'px';
+}
+
+// ─────────────────────────────────────────────
+// RENDER
+// ─────────────────────────────────────────────
+function blk(ctx, x, y, color, sz=SZ) {
+  const col = color==='GARBAGE' ? COLORS.GARBAGE : color;
+
+  // Outer border glow
+  if (color !== 'GARBAGE') {
+    ctx.shadowColor = col;
+    ctx.shadowBlur = sz === SZ ? 8 : 4;
+  }
+
+  // Main fill
+  ctx.fillStyle = col;
+  ctx.fillRect(x+1, y+1, sz-2, sz-2);
+  ctx.shadowBlur = 0;
+
+  // Inner gradient overlay for depth
+  const grad = ctx.createLinearGradient(x, y, x, y+sz);
+  grad.addColorStop(0, 'rgba(255,255,255,0.25)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.45)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x+1, y+1, sz-2, sz-2);
+
+  // Top highlight stripe
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(x+2, y+2, sz-4, 3);
+
+  // Left highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillRect(x+2, y+2, 2, sz-4);
+
+  // Dark border
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x+0.5, y+0.5, sz-1, sz-1);
+}
+
+function render() {
+  // Board background
+  gc.fillStyle='#081420';
+  gc.fillRect(0,0,300,600);
+
+  // Grid cells (subtle fill)
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    gc.fillStyle = (r+c)%2===0 ? 'rgba(0,210,190,0.025)' : 'rgba(0,0,0,0)';
+    gc.fillRect(c*SZ+1, r*SZ+1, SZ-1, SZ-1);
+  }
+
+  // Grid lines
+  gc.strokeStyle='rgba(0,210,190,0.18)';
+  gc.lineWidth=0.5;
+  for (let c=0;c<=COLS;c++) { gc.beginPath();gc.moveTo(c*SZ,0);gc.lineTo(c*SZ,ROWS*SZ);gc.stroke(); }
+  for (let r=0;r<=ROWS;r++) { gc.beginPath();gc.moveTo(0,r*SZ);gc.lineTo(COLS*SZ,r*SZ);gc.stroke(); }
+
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) {
+    if (board[r][c]) blk(gc,c*SZ,r*SZ,board[r][c]);
+  }
+
+  // Ghost
+  if (cur) {
+    const gy=ghostY();
+    for (let r=0;r<cur.shape.length;r++) for (let c=0;c<cur.shape[r].length;c++) {
+      if (!cur.shape[r][c]) continue;
+      gc.strokeStyle=cur.color;
+      gc.lineWidth=2;
+      gc.globalAlpha=0.5;
+      gc.strokeRect((cur.x+c)*SZ+2,(gy+r)*SZ+2,SZ-4,SZ-4);
+      gc.globalAlpha=1;
+    }
+    // Current
+    for (let r=0;r<cur.shape.length;r++) for (let c=0;c<cur.shape[r].length;c++) {
+      if (!cur.shape[r][c]||(cur.y+r)<0) continue;
+      blk(gc,(cur.x+c)*SZ,(cur.y+r)*SZ,cur.color);
+    }
+  }
+
+  // Hold
+  hc.fillStyle='#081420';
+  hc.fillRect(0,0,84,72);
+  if (hold) {
+    hc.globalAlpha=holdUsed?0.35:1;
+    miniDraw(hc, SHAPES[hold.type], COLORS[hold.type], 84, 72);
+    hc.globalAlpha=1;
+  }
+
+  // Next (3 pieces)
+  nc.fillStyle='#081420';
+  nc.fillRect(0,0,84,216);
+  // Dividers between next slots
+  nc.strokeStyle='rgba(0,210,190,0.15)';
+  nc.lineWidth=1;
+  nc.beginPath(); nc.moveTo(4,72); nc.lineTo(80,72); nc.stroke();
+  nc.beginPath(); nc.moveTo(4,144); nc.lineTo(80,144); nc.stroke();
+  for (let i=0;i<3;i++) {
+    miniDraw(nc, nextQ[i].shape, nextQ[i].color, 84, 72, i*72);
+  }
+}
+
+function miniDraw(ctx, shape, color, w, cellH, oy=0) {
+  const sz=16;
+  const cols=shape[0].length, rows=shape.length;
+  const ox=Math.floor((w-cols*sz)/2);
+  const sy=oy+Math.floor((cellH-rows*sz)/2);
+  for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
+    if (shape[r][c]) blk(ctx,ox+c*sz,sy+r*sz,color,sz);
+  }
+}
+
+// ─────────────────────────────────────────────
+// HUD
+// ─────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('scoreVal').textContent=score.toLocaleString();
+  document.getElementById('levelVal').textContent=level;
+  document.getElementById('linesVal').textContent=lines;
+  document.getElementById('comboVal').textContent=combo>0?`×${combo}`:'—';
+  document.getElementById('b2bVal').textContent=b2b>0?`×${b2b}`:'—';
+  document.querySelectorAll('.pip').forEach((p,i)=>p.classList.toggle('on',i<Math.min(level,10)));
+}
+
+function showPop(cb,ts,btb,cl) {
+  const el=document.getElementById('comboPop');
+  let t='';
+  if (ts) t+='T-SPIN ';
+  t+=['','SINGLE','DOUBLE','TRIPLE','TETRIS'][cl]||'';
+  if (btb) t+=' B2B';
+  if (cb>1) t+=` ×${cb}`;
+  el.textContent=t.trim();
+  el.style.top=(20+Math.random()*50)+'%';
+  el.style.opacity=1;
+  setTimeout(()=>el.style.opacity=0,1600);
+}
+
+// ─────────────────────────────────────────────
+// LOOP
+// ─────────────────────────────────────────────
+function dropInterval() { return Math.max(48,820-(level-1)*75); }
+
+function loop(ts) {
+  if (!running||paused||over) return;
+  const dt=ts-(lastTS||ts);
+  lastTS=ts;
+  dropAcc+=dt;
+
+  if (dropAcc>=dropInterval()) {
+    dropAcc-=dropInterval();
+    if (valid(cur,0,1)) { cur.y++; lastRotation=false; }
+    else if (!lockTid) lockTid=setTimeout(lock,450);
+  }
+
+  tickAI(dt);
+  render();
+  raf=requestAnimationFrame(loop);
+}
+
+// ─────────────────────────────────────────────
+// INPUT  (DAS/ARR)
+// ─────────────────────────────────────────────
+const DAS=167, ARR=33;
+const held={}, dasT={}, arrT={};
+
+document.addEventListener('keydown',e=>{
+  if (held[e.code]||e.repeat) return;
+  held[e.code]=true;
+  if (!running) return;
+
+  switch(e.code) {
+    case 'ArrowLeft':
+      moveH(-1);
+      dasT.L=setTimeout(()=>{ arrT.L=setInterval(()=>moveH(-1),ARR); },DAS);
+      break;
+    case 'ArrowRight':
+      moveH(1);
+      dasT.R=setTimeout(()=>{ arrT.R=setInterval(()=>moveH(1),ARR); },DAS);
+      break;
+    case 'ArrowDown':
+      softDrop();
+      arrT.D=setInterval(softDrop,50);
+      break;
+    case 'ArrowUp': case 'KeyX': tryRotate(1); break;
+    case 'KeyZ': tryRotate(-1); break;
+    case 'Space': e.preventDefault(); hardDrop(); break;
+    case 'KeyC': case 'ShiftLeft': case 'ShiftRight': doHold(); break;
+    case 'KeyP': togglePause(); break;
+  }
+});
+
+document.addEventListener('keyup',e=>{
+  held[e.code]=false;
+  if (e.code==='ArrowLeft') { clearTimeout(dasT.L); clearInterval(arrT.L); }
+  if (e.code==='ArrowRight') { clearTimeout(dasT.R); clearInterval(arrT.R); }
+  if (e.code==='ArrowDown') clearInterval(arrT.D);
+});
+
+// ─────────────────────────────────────────────
+// GAME CONTROL
+// ─────────────────────────────────────────────
+function startGame() {
+  ['startScreen','overScreen','pauseScreen'].forEach(id=>{
+    document.getElementById(id).style.display='none';
+  });
+  cancelAnimationFrame(raf);
+
+  board=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  bag=newBag();
+  nextQ=[pullPiece(),pullPiece(),pullPiece()];
+  hold=null; holdUsed=false;
+  score=0; level=1; lines=0; combo=-1; b2b=-1;
+  aiThreat=0; aiTimer=0; pendingGarbage=0;
+  running=true; paused=false; over=false;
+  lockTid=null; dropAcc=0;
+
+  // Build speed pips
+  const sp=document.getElementById('speedPips');
+  sp.innerHTML='';
+  for (let i=0;i<10;i++) { const d=document.createElement('div'); d.className='pip'; sp.appendChild(d); }
+
+  cur=spawn();
+  updateHUD();
+  lastTS=performance.now();
+  raf=requestAnimationFrame(loop);
+}
+
+function endGame() {
+  running=false; over=true;
+  clearTimeout(lockTid);
+  setTimeout(()=>{
+    document.getElementById('overTitle').textContent='DNF';
+    document.getElementById('overSub').textContent='Race Over';
+    document.getElementById('overScore').textContent=score.toLocaleString();
+    document.getElementById('overScreen').style.display='flex';
+  },600);
+}
+
+function togglePause() {
+  if (!running||over) return;
+  paused=!paused;
+  if (paused) {
+    cancelAnimationFrame(raf);
+    document.getElementById('pauseScreen').style.display='flex';
+  } else resumeGame();
+}
+
+function resumeGame() {
+  document.getElementById('pauseScreen').style.display='none';
+  paused=false;
+  lastTS=performance.now(); dropAcc=0;
+  raf=requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
